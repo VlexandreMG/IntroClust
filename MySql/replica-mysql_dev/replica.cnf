@@ -1,5 +1,11 @@
 [mysqld]
-# Doit être différent de celui du master (mysql_dev a server-id=1)
+# Le "nom" du serveur dans la réplication.
+# Doit être différent de celui du master (mysql_dev a server-id=1),
+# sinon MySQL refuse : un serveur ne peut pas être son propre slave.
 server-id=2
-# Journal local où le replica recopie le binlog du master avant de le rejouer
+
+# Le relay-log : journal LOCAL du replica.
+# L'ouvrier IO y copie les nouveautés reçues du binlog du master,
+# puis l'ouvrier SQL le lit et rejoue chaque changement sur les tables.
+#   binlog (master) = l'original   |   relay-log (replica) = la copie
 relay-log=relay-bin

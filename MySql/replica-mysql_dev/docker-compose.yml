@@ -1,7 +1,52 @@
-# Replica (slave) du conteneur existant mysql_dev (master)
-# Le master est lancé depuis /home/balou/mysql-docker et n'est pas géré ici.
+# =============================================================================
+#  REPLICA (SLAVE) DU CONTENEUR EXISTANT mysql_dev (MASTER)
+# =============================================================================
+#
+#  Le master (mysql_dev) est lancé depuis /home/balou/mysql-docker et n'est PAS
+#  géré ici. On ne touche pas à sa config : son binlog est déjà actif par défaut
+#  (MySQL 8.0), il a server-id=1, et c'est tout ce dont on a besoin.
+#
+#  LE PRINCIPE
+#  -----------
+#  - Le BINLOG est le journal de bord du master : il y note chaque changement
+#    (INSERT, UPDATE, DELETE, CREATE TABLE...). Les SELECT n'y sont pas, car ils
+#    ne modifient rien. Comme binlog_format=ROW, il note les LIGNES modifiées,
+#    pas les requêtes.
+#  - Le replica, à sa naissance, ne sait même pas qu'un master existe. Pour lire
+#    le binlog, qu'il ne peut pas ouvrir directement car il est dans le conteneur
+#    du master, il doit se connecter au master par le réseau. Il lui faut :
+#        * l'ADRESSE du master : nom "mysql_dev" + port 3306
+#        * une CLÉ : le compte "replicator", qui n'a qu'un seul droit, lire le binlog
+#  - Ensuite, en continu, deux "ouvriers" internes à MySQL travaillent sur le replica :
+#        * l'ouvrier IO  : se connecte au master AVEC la clé replicator, reçoit les
+#                          nouveautés du binlog et les copie dans le RELAY-LOG du replica
+#        * l'ouvrier SQL : lit le relay-log et REJOUE chaque changement sur les tables
+#    (le compte replicator ne "fait" rien : c'est la carte d'accès qu'utilise l'ouvrier IO)
+#  - Le binlog ne donne que les nouveautés. Les données DÉJÀ présentes sur le master
+#    (elia, rapidite, test_db) sont copiées une seule fois au départ grâce à un dump,
+#    qui indique aussi à quelle position du binlog le replica doit commencer.
+#
+#        Tu fais INSERT sur le master
+#              │
+#              ▼
+#        binlog (master) ──[ouvrier IO + clé replicator]──► relay-log (replica) ──[ouvrier SQL]──► tables (replica)
+#
+#  QUI FAIT QUOI DANS CE FICHIER
+#  -----------------------------
+#  - mysql-replica : le serveur slave lui-même (il tourne en permanence)
+#  - replica-setup : "le Messager", un robot qui tape les commandes d'installation
+#                    à ta place, UNE SEULE FOIS, puis s'éteint (voir setup-replica.sh).
+#                    Ensuite, master et replica se parlent directement, sans lui.
+#
+#  Lancement : docker compose up -d     (mysql_dev doit déjà tourner)
+# =============================================================================
 
 services:
+
+  # ---------------------------------------------------------------------------
+  #  LE REPLICA (SLAVE)
+  #  Un serveur MySQL tout neuf, vide au départ. Il deviendra une copie du master.
+  # ---------------------------------------------------------------------------
   mysql-replica:
     image: mysql:8.0                 # même version que mysql_dev
     container_name: mysql_dev_replica
@@ -9,33 +54,52 @@ services:
     ports:
       - "3307:3306"                  # 3306 est déjà pris par mysql_dev
     volumes:
-      - replica_data:/var/lib/mysql
+      - replica_data:/var/lib/mysql  # les données du replica survivent aux redémarrages
+      # replica.cnf lui donne son nom (server-id=2) et son relay-log.
+      # MySQL charge automatiquement tout ce qui est dans /etc/mysql/conf.d/
       - ./replica.cnf:/etc/mysql/conf.d/replica.cnf:ro
+    # Docker considère le replica "prêt" quand il répond au ping.
+    # Le Messager attend ce signal avant de commencer (voir depends_on plus bas).
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot"]
       interval: 5s
       timeout: 5s
       retries: 30
     restart: unless-stopped
-    networks: [master_net]
+    networks: [master_net]           # même réseau que le master -> il peut l'appeler "mysql_dev"
 
-  # Conteneur à usage unique : copie les données du master et branche la réplication
+  # ---------------------------------------------------------------------------
+  #  LE MESSAGER (replica-setup)
+  #  - Ce n'est PAS une base de données ni un serveur.
+  #  - Il emprunte l'image mysql:8.0 uniquement pour ses outils clients
+  #    (mysql, mysqldump). "entrypoint" remplace le démarrage normal de mysqld
+  #    par notre script : aucun serveur ne tourne dans ce conteneur.
+  #  - Il fait, une seule fois, ce qu'on pourrait taper à la main :
+  #      1. créer la clé "replicator" sur le master
+  #      2. donner au replica l'adresse du master + la clé
+  #      3. copier les données existantes (dump) + la position de départ dans le binlog
+  #      4. START REPLICA + lecture seule
+  #  - Puis il s'arrête (Exited (0) dans "docker ps -a" : c'est normal).
+  #  - Ses messages : docker compose logs replica-setup
+  #    (ce sont juste ses affichages, rien à voir avec le binlog/relay-log)
+  # ---------------------------------------------------------------------------
   replica-setup:
     image: mysql:8.0
-    env_file: .env
+    env_file: .env                   # les mots de passe deviennent des variables ($MASTER_ROOT_PASSWORD...)
     depends_on:
       mysql-replica:
-        condition: service_healthy
+        condition: service_healthy   # attend que le replica soit prêt
     entrypoint: ["bash", "/setup-replica.sh"]
     volumes:
-      - ./setup-replica.sh:/setup-replica.sh:ro
-    restart: "no"
-    networks: [master_net]
+      - ./setup-replica.sh:/setup-replica.sh:ro   # le script, prêté en lecture seule
+    restart: "no"                    # une fois fini, il ne revient pas
+    networks: [master_net]           # il doit pouvoir joindre le master ET le replica
 
 volumes:
   replica_data:
 
-# On rejoint le réseau déjà créé par le compose de mysql_dev
+# On rejoint le réseau déjà créé par le compose de mysql_dev.
+# Sans ça, le nom "mysql_dev" serait introuvable depuis le replica et le Messager.
 networks:
   master_net:
     external: true
