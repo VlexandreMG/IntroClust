@@ -1,0 +1,5 @@
+[mysqld]
+# Doit être différent de celui du master (mysql_dev a server-id=1)
+server-id=2
+# Journal local où le replica recopie le binlog du master avant de le rejouer
+relay-log=relay-bin

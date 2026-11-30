@@ -1,0 +1,42 @@
+# Replica (slave) du conteneur existant mysql_dev (master)
+# Le master est lancé depuis /home/balou/mysql-docker et n'est pas géré ici.
+
+services:
+  mysql-replica:
+    image: mysql:8.0                 # même version que mysql_dev
+    container_name: mysql_dev_replica
+    env_file: .env                   # MYSQL_ROOT_PASSWORD = mot de passe root du replica
+    ports:
+      - "3307:3306"                  # 3306 est déjà pris par mysql_dev
+    volumes:
+      - replica_data:/var/lib/mysql
+      - ./replica.cnf:/etc/mysql/conf.d/replica.cnf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+    networks: [master_net]
+
+  # Conteneur à usage unique : copie les données du master et branche la réplication
+  replica-setup:
+    image: mysql:8.0
+    env_file: .env
+    depends_on:
+      mysql-replica:
+        condition: service_healthy
+    entrypoint: ["bash", "/setup-replica.sh"]
+    volumes:
+      - ./setup-replica.sh:/setup-replica.sh:ro
+    restart: "no"
+    networks: [master_net]
+
+volumes:
+  replica_data:
+
+# On rejoint le réseau déjà créé par le compose de mysql_dev
+networks:
+  master_net:
+    external: true
+    name: mysql-docker_default
