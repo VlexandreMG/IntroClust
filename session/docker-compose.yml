@@ -1,0 +1,26 @@
+services:
+  session-control:
+    build: .
+    image: introclust-session:local
+    container_name: session-control
+    env_file: .env
+    environment:
+      BACKEND_IMAGE: introclust-session:local
+      DOCKER_NETWORK: session-network
+      SESSION_DB: /control-data/sessions.db
+      SESSION_TTL_SECONDS: "28800"
+    ports:
+      - "8085:8000"
+    volumes:
+      - control_state:/control-data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - session-network
+    restart: unless-stopped
+
+volumes:
+  control_state:
+
+networks:
+  session-network:
+    name: session-network
