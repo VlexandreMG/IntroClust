@@ -3,11 +3,16 @@ services:
     image: mysql:8.4
     container_name: mysql-primary
     env_file: .env
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - cp /mysql-config/primary.cnf /etc/mysql/conf.d/primary.cnf && chmod 644 /etc/mysql/conf.d/primary.cnf && exec /usr/local/bin/docker-entrypoint.sh mysqld
+    command: []
     ports:
       - "3308:3306"
     volumes:
       - mysql_primary_data:/var/lib/mysql
-      - ./mysql/primary.cnf:/etc/mysql/conf.d/primary.cnf:ro
+      - ./mysql/primary.cnf:/mysql-config/primary.cnf:ro
       - ./mysql/init-primary.sh:/docker-entrypoint-initdb.d/init-primary.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot"]
@@ -21,6 +26,11 @@ services:
     image: mysql:8.4
     container_name: mysql-replica
     env_file: .env
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - cp /mysql-config/replica.cnf /etc/mysql/conf.d/replica.cnf && chmod 644 /etc/mysql/conf.d/replica.cnf && exec /usr/local/bin/docker-entrypoint.sh mysqld
+    command: []
     depends_on:
       mysql-primary:
         condition: service_healthy
@@ -28,7 +38,7 @@ services:
       - "3309:3306"
     volumes:
       - mysql_replica_data:/var/lib/mysql
-      - ./mysql/replica.cnf:/etc/mysql/conf.d/replica.cnf:ro
+      - ./mysql/replica.cnf:/mysql-config/replica.cnf:ro
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot"]
       interval: 5s
@@ -45,7 +55,7 @@ services:
         condition: service_healthy
     entrypoint: ["bash", "/setup-replica.sh"]
     volumes:
-      - ./mysql/setup-replica.sh:/setup-replica.sh:ro
+      - ./mysql/setup-replicate.sh:/setup-replica.sh:ro
     restart: "no"
     networks: [mysqlnet]
 
