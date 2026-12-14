@@ -12,4 +12,4 @@ class Serveur(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(corps.encode())
 print(f"Le serveur {NOM} prend son service sur le port {PORT}")
-HTTPServer(("127.0.0.1", PORT), Serveur)
+HTTPServer(("127.0.0.1", PORT), Serveur).serve_forever()
