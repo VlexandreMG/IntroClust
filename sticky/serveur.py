@@ -19,8 +19,8 @@ class Serveur(BaseHTTPRequestHandler):
         # Ce ticket est-il dans MON carnet ?
         nouveau = ticket not in carnet
         if nouveau:
-            ticket = uuid.uuid4().hex[:8]   # un nouveau ticket au hasard
-            carnet[ticket] = []             # une nouvelle page dans MON carnet
+            ticket = uuid.uuid4().hex[:8]   # Créé une valeur au hasard et prend les 8 premiers caractères
+            carnet[ticket] = []             # Met le ticket en mode clé et en valeur , une liste vide , ratsy be le syntaxe 
 
         corps = (
             f"Serveur  : {NOM}\n"
@@ -30,6 +30,9 @@ class Serveur(BaseHTTPRequestHandler):
 
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
+        if nouveau:
+            # On donne le ticket au nouveau client : il le renverra à chaque requête
+            self.send_header("Set-Cookie", f"TICKET={ticket}; Path=/")
         self.end_headers()
         self.wfile.write(corps.encode())
 print(f"Le serveur {NOM} prend son service sur le port {PORT}")
