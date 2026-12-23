@@ -1,6 +1,7 @@
 import sys 
 from http.server import BaseHTTPRequestHandler , HTTPServer
 from http.cookies import SimpleCookie
+import uuid
 
 NOM = sys.argv[1]
 PORT = int(sys.argv[2])
@@ -9,13 +10,23 @@ carnet = {}
 
 class Serveur(BaseHTTPRequestHandler): 
     def do_GET(self):
-        corps = f"Bonjour , je suis le serveur {NOM}\n"
-        
         cookies = SimpleCookie(self.headers.get("Cookie"))
         print(f"Le cookie correspondant : {cookies}")
 
         ticket = cookies["TICKET"].value if "TICKET" in cookies else None
         print(f"Le cookie correspondant : {ticket}")
+
+        # Ce ticket est-il dans MON carnet ?
+        nouveau = ticket not in carnet
+        if nouveau:
+            ticket = uuid.uuid4().hex[:8]   # un nouveau ticket au hasard
+            carnet[ticket] = []             # une nouvelle page dans MON carnet
+
+        corps = (
+            f"Serveur  : {NOM}\n"
+            f"Ticket   : {ticket}\n"
+            f"Accueil  : {'Nouveau client' if nouveau else 'Je vous reconnais'}\n"
+        )
 
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
