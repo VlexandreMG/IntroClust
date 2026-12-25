@@ -41,9 +41,9 @@ class Serveur(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         if nouveau:
-            # On donne le ticket au nouveau client : il le renverra à chaque requête
+            
             self.send_header("Set-Cookie", f"TICKET={ticket}; Path=/")
-        self.end_headers()
+        self.end_headers()# On donne le ticket au nouveau client : il le renverra à chaque requête
         self.wfile.write(corps.encode())
 print(f"Le serveur {NOM} prend son service sur le port {PORT}")
 HTTPServer(("127.0.0.1", PORT), Serveur).serve_forever()
