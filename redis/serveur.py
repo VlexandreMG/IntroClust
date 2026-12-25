@@ -18,11 +18,19 @@ class Serveur(BaseHTTPRequestHandler):
         ticket = cookies["TICKET"].value if "TICKET" in cookies else None
         print(f"Le cookie correspondant : {ticket}")
 
-        # Ce ticket est-il dans MON carnet ?
-        nouveau = ticket not in carnet
+        # Ce ticket est-il dans le CAHIER CENTRAL ?
+        if ticket is None:
+            # Le client n'a montré aucun ticket
+            nouveau = True
+        elif cahier.exists(f"ticket:{ticket}"):
+            # Le ticket est inscrit dans le cahier : on connaît ce client
+            nouveau = False
+        else:
+            # Le ticket n'est pas dans le cahier (faux, ou trop ancien)
+            nouveau = True
         if nouveau:
             ticket = uuid.uuid4().hex[:8]   # Créé une valeur au hasard et prend les 8 premiers caractères
-            carnet[ticket] = []             # Met le ticket en mode clé et en valeur , une liste vide , ratsy be le syntaxe 
+            cahier.set(f"ticket:{ticket}", 1)   # on l'inscrit dans le cahier central
 
         corps = (
             f"Serveur  : {NOM}\n"
